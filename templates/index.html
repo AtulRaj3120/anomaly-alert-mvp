@@ -1,0 +1,39 @@
+{% extends "layout.html" %}
+{% block content %}
+<section>
+  <h4>Alerts at {{ now_ts }}</h4>
+  {% if alerts|length == 0 %}
+    <p>No anomalies right now. No anomalies detected right now. <br/>Tip: Click a campaign below, or hit <code>/force-alert</code> in the address bar to generate visible alerts.</p>
+  {% else %}
+  <table>
+    <thead>
+      <tr>
+        <th>Campaign</th><th>Metric</th><th>Actual</th><th>Expected Band</th><th>z</th><th>Severity</th><th>Confidence</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for a in alerts %}
+      <tr>
+        <td><a href="/campaign/{{ a.campaign_id }}?metric={{ a.metric | lower }}">{{ a.campaign_id }}</a></td>
+        <td><span class="chip mono">{{ a.metric }}</span></td>
+        <td>{{ '—' if a.actual is none else ('{:.2f}'.format(a.actual)) }}</td>
+        <td>{{ '—' if a.expected_low is none else ('{:.2f}'.format(a.expected_low)) }} → {{ '—' if a.expected_high is none else ('{:.2f}'.format(a.expected_high)) }}</td>
+        <td class="mono">{{ '{:.2f}'.format(a.z) }}</td>
+        <td><span class="badge {{ a.severity }}">{{ a.severity }}</span></td>
+        <td>{{ a.confidence }}%</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+
+<section>
+  <h4>Campaigns</h4>
+  <ul>
+    {% for c in campaigns %}
+      <li><a href="/campaign/{{ c }}?metric=spend">{{ c }}</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

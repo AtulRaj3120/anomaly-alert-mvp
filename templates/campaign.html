@@ -1,0 +1,118 @@
+{% extends "layout.html" %}
+{% block content %}
+<article>
+  <header style="display:flex; align-items:center; justify-content:space-between;">
+    <div>
+      <h4>Campaign: {{ campaign_id }}</h4>
+      <p class="muted">Metric: <span class="chip mono">{{ metric }}</span></p>
+    </div>
+    <nav>
+      <a class="chip" href="?metric=spend">Spend</a>
+      <a class="chip" href="?metric=ctr">CTR</a>
+      <a class="chip" href="?metric=cvr">CVR</a>
+      <a class="chip" href="?metric=cpa">CPA</a>
+      <a class="chip" href="?metric=roas">ROAS</a>
+    </nav>
+  </header>
+  <canvas id="chart" height="200" style="width:100%; max-width:1000px;"></canvas>
+  <p class="muted" id="chartNote"></p>
+</article>
+<script>
+const data = {{ chart_data | tojson }};
+
+// Sanitize arrays (Chart.js tolerates nulls; our fallback doesn't)
+function clean(arr){
+  return arr.map(v => (v===null || isNaN(v)) ? null : Number(v));
+}
+data.y = clean(data.y);
+data.low = clean(data.low);
+data.high = clean(data.high);
+
+// If Chart.js is available, use it
+if (window.hasChartJS) {
+  const ctx = document.getElementById('chart').getContext('2d');
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.ts,
+      datasets: [
+        { label: 'Value', data: data.y, borderWidth: 2, fill: false, tension: 0.2 },
+        { label: 'Expected Low', data: data.low, borderWidth: 1, borderDash:[5,5], fill: false, tension: 0.2 },
+        { label: 'Expected High', data: data.high, borderWidth: 1, borderDash:[5,5], fill: false, tension: 0.2 }
+      ]
+    },
+    options: {
+      responsive: true,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { display: true } },
+      scales: { x: { ticks: { maxRotation:0, autoSkip: true, maxTicksLimit: 12 } } }
+    }
+  });
+  document.getElementById('chartNote').textContent = "";
+} else {
+  // Fallback: draw simple lines with Canvas 2D
+  const canvas = document.getElementById('chart');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width = canvas.clientWidth;
+  const H = canvas.height;
+
+  // Build points (use indices as x)
+  const n = data.y.length;
+  function minmax(arr){
+    const vals = arr.filter(v => v!==null && isFinite(v));
+    const min = vals.length? Math.min(...vals) : 0;
+    const max = vals.length? Math.max(...vals) : 1;
+    return [min, max];
+  }
+  const [ymin, ymax] = (function(){
+    const all = [].concat(
+      data.y.filter(v=>v!==null),
+      data.low.filter(v=>v!==null),
+      data.high.filter(v=>v!==null)
+    );
+    if (!all.length) return [0,1];
+    let mn = Math.min(...all), mx = Math.max(...all);
+    if (mn === mx) { mn -= 1; mx += 1; }
+    return [mn, mx];
+  })();
+  function sx(i){ return (i/(n-1||1))*(W-40)+20; }
+  function sy(v){ return H-20 - ((v - ymin)/(ymax - ymin))*(H-40); }
+
+  // grid
+  ctx.strokeStyle = '#e5e7eb';
+  ctx.lineWidth = 1;
+  for (let k=0;k<5;k++){
+    const y = 20 + k*(H-40)/4;
+    ctx.beginPath(); ctx.moveTo(20, y); ctx.lineTo(W-20, y); ctx.stroke();
+  }
+
+  // draw band (low/high)
+  function strokeSeries(arr, dash=false){
+    ctx.beginPath();
+    for (let i=0;i<n;i++){
+      const v = arr[i]; if (v===null) continue;
+      const x = sx(i), y = sy(v);
+      if (ctx.currentPathEmpty) { ctx.moveTo(x,y); ctx.currentPathEmpty=false; } else ctx.lineTo(x,y);
+    }
+    if (dash) ctx.setLineDash([6,4]); else ctx.setLineDash([]);
+    ctx.stroke();
+    ctx.currentPathEmpty = true;
+  }
+  ctx.currentPathEmpty = true;
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#9ca3af'; strokeSeries(data.low, true);
+  ctx.strokeStyle = '#9ca3af'; strokeSeries(data.high, true);
+
+  // value series
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#111827';
+  strokeSeries(data.y, false);
+
+  // axes (minimal)
+  ctx.strokeStyle = '#374151'; ctx.setLineDash([]);
+  ctx.beginPath(); ctx.moveTo(20,20); ctx.lineTo(20,H-20); ctx.lineTo(W-20,H-20); ctx.stroke();
+
+  document.getElementById('chartNote').textContent = "Note: Using offline fallback renderer (no CDN).";
+}
+</script>
+{% endblock %}
